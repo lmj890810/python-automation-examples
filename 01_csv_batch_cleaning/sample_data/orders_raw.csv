@@ -1,0 +1,12 @@
+Order ID , Customer Name ,Order Date, Amount ,Status,Notes
+1001, 张伟 ,2024/03/05,"¥1,280.00",Paid,
+1002,Li Na,2024.03.06,"¥1,099.50",paid , 
+1003, 王芳 ,2024-03-07,N/A,Pending,address missing
+1003, 王芳 ,2024-03-07,N/A,Pending,address missing
+1004,陈晨,2024/3/8,"¥ 860.00",Paid, 
+, , , , , 
+1005, 张伟 ,2024/03/09,"¥2,050.00",Refunded,duplicate charge
+1006,赵磊,2024-03-10,¥ 0.00,Cancelled,
+1007,Li Na,2024/03/11,"￥640.00",Pending,awaiting payment
+1008, 刘洋 ,N/A,"¥1,120.00",Paid,date missing in export
+1009, 王芳 ,2024/03/13,null,Paid,
