@@ -2,7 +2,7 @@
 """Collect a public HTML table (with optional pagination) and export it to Excel.
 
 The script is deliberately polite and predictable:
-  * checks robots.txt before requesting a page (skip with --ignore-robots at your own risk)
+  * checks robots.txt before requesting a page
   * sends a descriptive User-Agent, a timeout and retries with back-off on 429 / 5xx
   * waits --delay seconds between pages
   * only reads public pages: no login, no cookies, no CAPTCHA handling
@@ -50,7 +50,6 @@ class PoliteFetcher:
     timeout: float = 20.0
     max_retries: int = 3
     delay: float = 1.0
-    respect_robots: bool = True
     user_agent: str = USER_AGENT
     _robots_cache: dict[str, RobotFileParser | None] = field(default_factory=dict)
     _last_request: float = 0.0
@@ -77,7 +76,7 @@ class PoliteFetcher:
             if response.status_code in (404, 410):
                 self._robots_cache[origin] = None  # no robots.txt -> no restrictions
             elif response.status_code >= 400:
-                raise FetchError(f"robots.txt returned HTTP {response.status_code}; pass --ignore-robots to override")
+                raise FetchError(f"robots.txt returned HTTP {response.status_code}; stopping")
             else:
                 parser = RobotFileParser()
                 parser.parse(response.text.splitlines())
@@ -85,11 +84,9 @@ class PoliteFetcher:
         return self._robots_cache[origin]
 
     def ensure_allowed(self, url: str) -> None:
-        if not self.respect_robots:
-            return
         parser = self._robots_for(url)
         if parser is not None and not parser.can_fetch(self.user_agent, url):
-            raise FetchError(f"robots.txt disallows {url} for this user agent. Stop here or use --ignore-robots.")
+            raise FetchError(f"robots.txt disallows {url} for this user agent.")
 
     def get_text(self, url: str) -> str:
         if url.startswith("file://"):
@@ -103,7 +100,7 @@ class PoliteFetcher:
         for attempt in range(1, self.max_retries + 1):
             self._wait()
             try:
-                response = self.session.get(url, timeout=self.timeout)
+                response = self.session.get(url, timeout=self.timeout, allow_redirects=False)
             except requests.RequestException as exc:
                 last_error = exc
             else:
@@ -156,7 +153,7 @@ def clean_table(table: pd.DataFrame) -> pd.DataFrame:
         if df[column].dtype == object or pd.api.types.is_string_dtype(df[column]):
             stripped = df[column].astype(str).str.replace(",", "", regex=False).str.rstrip("%")
             numeric = pd.to_numeric(stripped, errors="coerce")
-            if numeric.notna().sum() >= 0.8 * df[column].notna().sum() and df[column].notna().any():
+            if numeric.notna().sum() == df[column].notna().sum() and df[column].notna().any():
                 df[column] = numeric
     return df.reset_index(drop=True)
 
@@ -240,14 +237,15 @@ def main() -> int:
     parser.add_argument("--delay", type=float, default=1.0, help="Seconds to wait between requests (default: 1.0)")
     parser.add_argument("--timeout", type=float, default=20.0, help="HTTP timeout in seconds")
     parser.add_argument("--max-retries", type=int, default=3)
-    parser.add_argument("--ignore-robots", action="store_true", help="Skip the robots.txt check")
     args = parser.parse_args()
+
+    if args.pages < 1 or args.max_retries < 1 or args.timeout <= 0 or args.delay < 0:
+        parser.error("--pages and --max-retries must be positive; --timeout must be positive and --delay non-negative")
 
     fetcher = PoliteFetcher(
         timeout=args.timeout,
         max_retries=args.max_retries,
         delay=args.delay,
-        respect_robots=not args.ignore_robots,
     )
 
     frames: list[pd.DataFrame] = []
@@ -274,7 +272,7 @@ def main() -> int:
         "rows": len(data),
         "columns": len(data.columns),
         "fetched_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
-        "robots_txt_checked": not args.ignore_robots,
+        "robots_txt_checked": "://" in args.url and not args.url.startswith("file://"),
         "user_agent": USER_AGENT,
     }
     write_excel(args.output, data, meta)

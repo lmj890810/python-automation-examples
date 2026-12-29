@@ -6,7 +6,7 @@ Three small, runnable examples of the kind of automation work I do: cleaning mes
 |---|---------|----------------------|
 | 1 | [Batch CSV cleaning](01_csv_batch_cleaning/) | pandas: normalise headers, dates and amounts, drop duplicates and empty rows, write tidy CSVs plus an Excel report |
 | 2 | [Public web table → Excel](02_web_table_to_excel/) | requests + BeautifulSoup + pandas: paginated table extraction with robots.txt check, retries, rate limiting and a metadata sheet |
-| 3 | [OpenAI API batch text processing](03_openai_batch_text/) | openai + pandas: batched classification with strict JSON output, retries with back-off, caching and parallel workers |
+| 3 | [OpenAI API batch text processing](03_openai_batch_text/) | openai + pandas: batched classification with JSON object output, retries with back-off, caching and parallel workers |
 
 ## Requirements
 
@@ -38,7 +38,7 @@ python batch_process.py --input sample_data/reviews.csv --text-col review \
 ## A note on data sources
 
 - Example 2 points at [scrapethissite.com](https://www.scrapethissite.com/pages/forms/), a public site built for scraping practice; its `robots.txt` allows `/pages/`. The script still checks `robots.txt`, waits between requests and identifies itself.
-- None of the examples log in, bypass paywalls or CAPTCHAs, or process personal data. Check a site's terms and `robots.txt` before pointing the script at it.
+- The examples do not log in or bypass paywalls or CAPTCHAs; bundled data is synthetic. Check a site's terms and `robots.txt` before pointing the script at it.
 - All sample data in `sample_data/` is synthetic.
 
 ## 中文简介

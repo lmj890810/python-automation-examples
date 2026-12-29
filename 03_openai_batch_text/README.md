@@ -5,10 +5,10 @@ Sends a column of text to the OpenAI API in batches, gets back structured labels
 ## What it does
 
 - two built-in tasks: `sentiment` (positive / neutral / negative + short reason) and `summary` (one-sentence summary)
-- sends up to `--batch-size` rows per request and asks for strict JSON (`response_format={"type": "json_object"}`), so one request handles many rows
+- sends up to `--batch-size` rows per request and requests a JSON object (`response_format={"type": "json_object"}`), so one request handles many rows
 - validates every reply — same ids, every field present — and retries anything malformed
-- retries with exponential back-off on rate limits, timeouts, connection errors and 5xx; authentication and bad-request errors stop immediately with a clear message
-- caches results in a JSONL file keyed by model + task + text, so a re-run sends nothing for texts already processed
+- retries with exponential back-off on rate limits, timeouts, connection errors and 5xx; authentication and bad-request errors fail that batch with a clear message
+- caches results in a JSONL file keyed by model + task + text, so a re-run can reuse completed results saved in the cache
 - sends identical texts only once; `--workers` runs several batches in parallel
 - `--dry-run` prints the prompts and the number of requests without calling the API
 
@@ -60,7 +60,7 @@ Output rows look like this (illustrative):
 | `--input`, `--text-col` | required | CSV / Excel file and the column to process |
 | `--task` | `sentiment` | `sentiment` or `summary` |
 | `--output` | `output/labeled.xlsx` | `.xlsx` (with summary sheet) or `.csv` |
-| `--model` | `gpt-4o-mini` | any chat model; also reads `OPENAI_MODEL` |
+| `--model` | `gpt-4o-mini` | a compatible chat model supporting JSON mode; also reads `OPENAI_MODEL` |
 | `--batch-size` | `10` | rows per API request |
 | `--workers` | `2` | concurrent requests |
 | `--max-attempts` | `3` | attempts per batch |
@@ -73,3 +73,5 @@ Output rows look like this (illustrative):
 ## Adding a task
 
 Add an entry to `TASKS` in `batch_process.py` with an `instruction` and the flat `fields` you want back. Each field is written as a column; the first field is used for the `summary` sheet.
+
+Text is sent to the API provider. Only send data you are authorized to share. The example exits with a nonzero status if any batch fails; completed batches and their results are saved.

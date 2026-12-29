@@ -4,7 +4,7 @@
 Features that make batch jobs safe to run on real data:
   * several rows per request (cheap and fast) with strict JSON output
   * retries with exponential back-off on rate limits / timeouts / server errors
-  * a JSONL cache so a re-run never pays for the same text twice
+  * a JSONL cache so completed and saved results can be reused
   * identical texts are sent once, no matter how many rows contain them
   * --dry-run shows the prompts and request count without calling the API
 
@@ -71,7 +71,7 @@ RETRYABLE_ERRORS = (
 
 
 def read_table(path: Path) -> pd.DataFrame:
-    if path.suffix.lower() in {".xlsx", ".xls"}:
+    if path.suffix.lower() == ".xlsx":
         return pd.read_excel(path, dtype=str, keep_default_na=False)
     last_error: Exception | None = None
     for encoding in ("utf-8-sig", "utf-8", "gb18030"):
@@ -218,6 +218,13 @@ def main() -> None:
     if args.limit > 0:
         df = df.head(args.limit).copy()
 
+    output_fields = set(TASKS[args.task]["fields"]) | {"llm_status"}
+    collisions = output_fields.intersection(df.columns)
+    if collisions:
+        raise SystemExit(f"Input already has output column(s): {', '.join(sorted(collisions))}; rename them first.")
+    if args.batch_size < 1 or args.workers < 1 or args.max_attempts < 1:
+        parser.error("--batch-size, --workers and --max-attempts must be positive")
+
     texts = df[args.text_col].fillna("").astype(str).str.strip()
     unique_texts = list(dict.fromkeys(text for text in texts if text))
     text_to_id = {text: index for index, text in enumerate(unique_texts)}
@@ -292,6 +299,7 @@ def main() -> None:
     print(f"\nSaved {done}/{len(df)} labelled rows to {args.output}")
     if failures:
         print(f"{len(failures)} unique text(s) failed and were left empty; re-run to retry them.")
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

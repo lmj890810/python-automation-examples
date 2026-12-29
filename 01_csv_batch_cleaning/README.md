@@ -19,7 +19,7 @@ For every `.csv` / `.xlsx` file in `--input`:
 | | |
 |---|---|
 | Input | `sample_data/` — two synthetic exports: `orders_raw.csv`, `leads_raw.csv` |
-| Output | `output/cleaned/*.csv` (UTF-8 with BOM, opens directly in Excel) and `output/cleaning_report.xlsx` (one sheet per table + `summary`) |
+| Output | `output/cleaned/*.csv` (UTF-8 with BOM, opens directly in Excel) and `output/cleaning_report.xlsx` (numbered sheets `table_1`, `table_2`, ... plus `summary`) |
 
 ## Run
 
@@ -51,6 +51,8 @@ The `summary` sheet records rows in/out, rows removed, converted columns and col
 
 ## Notes
 
-- Type detection is heuristic: at least 80% of non-empty cells must parse, otherwise the column stays as text instead of losing data.
+- Type detection is heuristic: all non-empty values in a column must parse, otherwise the column stays as text. Mixed percent and non-percent values also remain text.
 - `--unique-on` accepts comma-separated columns; files without that column are skipped with a note in the report.
 - Adjust `NULL_TOKENS`, `ID_HINTS` or `EMAIL_HINTS` at the top of `clean_csv.py` for your own data conventions.
+
+Input files must have distinct names before the extension (for example, do not combine `leads.csv` and `leads.xlsx` in the same run).

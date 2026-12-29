@@ -30,7 +30,7 @@ from pathlib import Path
 import pandas as pd
 from openpyxl import load_workbook
 
-SUPPORTED_SUFFIXES = {".csv", ".xlsx", ".xls"}
+SUPPORTED_SUFFIXES = {".csv", ".xlsx"}
 NULL_TOKENS = {"", "na", "n/a", "null", "none", "nan", "-", "--", "—", "无", "暂无", "空"}
 
 # Columns whose name suggests an identifier or phone number are never cast to numbers.
@@ -79,7 +79,7 @@ class FileReport:
 
 def read_table(path: Path) -> pd.DataFrame:
     """Read a CSV or Excel file as strings so no data is silently mangled."""
-    if path.suffix.lower() in {".xlsx", ".xls"}:
+    if path.suffix.lower() == ".xlsx":
         return pd.read_excel(path, dtype=str, keep_default_na=False)
     last_error: Exception | None = None
     for encoding in ("utf-8-sig", "utf-8", "gb18030"):
@@ -119,26 +119,29 @@ def clean_cell(value: object) -> object:
 
 
 def parse_dates(series: pd.Series) -> pd.Series | None:
-    """Return the column as YYYY-MM-DD strings when most non-empty cells look like dates."""
+    """Convert to YYYY-MM-DD only when every non-empty cell is a valid date."""
     present = series[series != ""]
     if present.empty:
         return None
-    if present.head(200).str.match(DATE_LIKE).mean() < 0.8:
+    if not present.str.match(DATE_LIKE).all():
         return None
     parsed = pd.to_datetime(series.mask(series == "", pd.NA), errors="coerce", format="mixed")
-    if parsed.notna().sum() < 0.8 * len(present):
+    if parsed.notna().sum() != len(present):
         return None
     return parsed.dt.strftime("%Y-%m-%d").fillna("")
 
 
 def parse_numbers(series: pd.Series) -> pd.Series | None:
-    """Strip currency symbols / thousands separators and cast when most cells are numeric."""
+    """Convert only when all non-empty values are numeric and percentages are consistent."""
     present = series[series != ""]
     if present.empty:
         return None
-    is_percent = present.str.strip().str.endswith("%").mean() > 0.5
+    percents = present.str.strip().str.endswith("%")
+    if percents.any() and not percents.all():
+        return None
+    is_percent = percents.all()
     stripped = present.str.replace(CURRENCY_AND_SEPARATORS, "", regex=True).str.rstrip("%")
-    if pd.to_numeric(stripped, errors="coerce").notna().mean() < 0.8:
+    if not pd.to_numeric(stripped, errors="coerce").notna().all():
         return None
     full = series.mask(series == "", pd.NA).str.replace(CURRENCY_AND_SEPARATORS, "", regex=True)
     full = full.str.rstrip("%")
@@ -203,7 +206,7 @@ def clean_dataframe(
     for column in df.columns:
         if any(hint in column for hint in EMAIL_HINTS):
             continue
-        if any(hint in column for hint in ID_HINTS):
+        if column == "id" or any(hint in column for hint in ID_HINTS):
             continue
         dates = parse_dates(df[column])
         if dates is not None:
@@ -223,8 +226,8 @@ def write_excel(path: Path, frames: dict[str, pd.DataFrame], reports: list[FileR
     summary = pd.DataFrame([report.as_row() for report in reports])
     with pd.ExcelWriter(path, engine="openpyxl") as writer:
         summary.to_excel(writer, sheet_name="summary", index=False)
-        for sheet_name, frame in frames.items():
-            frame.to_excel(writer, sheet_name=sheet_name[:31], index=False)
+        for index, frame in enumerate(frames.values(), start=1):
+            frame.to_excel(writer, sheet_name=f"table_{index}", index=False)
 
     workbook = load_workbook(path)
     for worksheet in workbook.worksheets:
@@ -252,6 +255,10 @@ def main() -> None:
     )
     if not input_files:
         raise SystemExit(f"No .csv / .xlsx files found in {args.input}")
+
+    stems = [path.stem.casefold() for path in input_files]
+    if len(stems) != len(set(stems)):
+        raise SystemExit("Input file names must have distinct stems, including across CSV and XLSX files.")
 
     cleaned_dir = args.output / "cleaned"
     cleaned_dir.mkdir(parents=True, exist_ok=True)

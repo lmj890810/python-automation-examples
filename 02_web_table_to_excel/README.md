@@ -54,9 +54,8 @@ The demo target, [scrapethissite.com](https://www.scrapethissite.com/pages/forms
 | `--delay` | `1.0` | seconds between requests |
 | `--timeout` | `20` | HTTP timeout in seconds |
 | `--max-retries` | `3` | attempts per page |
-| `--ignore-robots` | off | skip the robots.txt check |
 
 ## Scope
 
-- HTML tables only. Pages that render tables with JavaScript, or that require login, cookies or CAPTCHA, are out of scope — those need browser automation such as Playwright.
+- Redirects are not followed; use the final URL after checking its access rules. HTML tables only. Pages that render tables with JavaScript, or that require login, cookies or CAPTCHA, are out of scope — those need browser automation such as Playwright.
 - Check the target site's terms and `robots.txt` before using it.
